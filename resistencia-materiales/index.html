@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calculadora de cortante y momento flector</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <section class="hero" id="portada">
+    <h1>Calculadora de cortante y momento flector</h1>
+    <div class="hero-actions">
+      <button type="button" class="btn btn-primary" id="btn-comenzar">Comenzar cálculo</button>
+      <button type="button" class="btn btn-ghost" id="btn-ver-sistemas">Ver sistemas</button>
+    </div>
+  </section>
+
+  <section class="catalog-page hidden" id="sistemas">
+    <header class="catalog-header">
+      <h2>Sistemas y diagramas V – M</h2>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-volver-portada-cat">← Portada</button>
+    </header>
+    <p class="hint catalog-intro">
+      Referencia visual: forma de cada carga y cómo se relaciona con los diagramas de cortante y momento.
+      Convención: arriba del eje cero = positivo; sombreado entre la curva y V=0 o M=0.
+    </p>
+    <div class="catalog-grid" id="catalog-grid"></div>
+    <details class="ref-panel card" style="margin-top:1.5rem;max-width:900px;margin-inline:auto">
+      <summary>Convención de signos V y M</summary>
+      <div class="ref-body" id="ref-signos-catalog"></div>
+    </details>
+  </section>
+
+  <main class="app hidden" id="calculadora">
+    <header class="app-header">
+      <h2>Análisis V y M</h2>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-volver-portada">← Portada</button>
+    </header>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">1. Tipo de viga</div>
+        <div class="tab-row" id="beam-model-tabs">
+          <button type="button" class="tab active" data-model="apoyada">Apoyada (2 apoyos)</button>
+          <button type="button" class="tab" data-model="overhang">Apoyada con saliente</button>
+          <button type="button" class="tab" data-model="voladizo">Voladizo (empotrada)</button>
+          <button type="button" class="tab" data-model="couple">Par / momento</button>
+        </div>
+
+        <div class="card-title" style="margin-top:1rem">2. Tipo de carga</div>
+        <div class="system-picker" id="load-type-picker"></div>
+
+        <div class="card-title" style="margin-top:1rem">3. Salida y precisión</div>
+        <div class="form-row">
+          <label class="field">
+            Unidades de resultados
+            <select id="display-preset">
+              <option value="metric" selected>kN, m, kN/m, kN·m</option>
+              <option value="si">N, m, N/m, N·m</option>
+              <option value="imperial">lb, ft, lb/ft, lb·ft</option>
+            <option value="imperial-in">lb, in, lb/in, lb·in</option>
+            </select>
+          </label>
+          <label class="field">
+            Precisión numérica
+            <select id="display-decimals">
+              <option value="fixed" selected>4 decimales</option>
+              <option value="exact">Exacto (todos los decimales)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="card-title" style="margin-top:1rem">4. Apoyos (posición y tipo)</div>
+        <p class="hint" id="support-model-hint"><strong>Apoyada:</strong> 2 apoyos (pasador + rodillo). <strong>Voladizo (empotrada):</strong> solo empotramiento en A — reacciones R_A y M_A, sin R_B.</p>
+        <div id="supports-list" class="supports-list"></div>
+        <button type="button" class="btn btn-sm btn-add" id="btn-add-support">+ Agregar apoyo</button>
+
+        <div class="card-title" style="margin-top:1rem">5. Datos (unidad en cada campo)</div>
+        <div id="dynamic-inputs"></div>
+
+        <details class="tool-panel" id="panel-inverse">
+          <summary>q incógnita — V(x) = valor en una sección</summary>
+          <div class="tool-panel-body">
+            <p class="hint">Marca la fila de carga parcial con q desconocido; define x y pulsa <strong>Calcular</strong>.</p>
+            <label class="field">
+              <input type="checkbox" id="inv-enable" name="inv-enable"/> Activar búsqueda de q incógnita
+            </label>
+            <label class="field">Fila de carga
+              <select id="inv-load-index" name="inv-load-index"></select>
+            </label>
+            <div class="form-row">
+              <label class="field">V objetivo
+                <input type="number" id="inv-target-v" name="inv-target-v" value="0" step="any"/>
+              </label>
+              <label class="field">en x (desde A)
+                <div class="input-unit-row">
+                  <input type="number" id="inv-x" name="inv-x" step="any" placeholder="18"/>
+                  <select id="inv-x-unit" name="inv-x-unit" class="unit-select"></select>
+                </div>
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <details class="tool-panel" id="panel-formula">
+          <summary>Fórmulas — despeje manual</summary>
+          <div class="tool-panel-body formula-solver" id="formula-solver-panel">
+            <label class="field">Fórmula
+              <select id="formula-template" name="formula-template"></select>
+            </label>
+            <div id="formula-known-fields" class="form-row"></div>
+            <button type="button" class="btn btn-sm" id="btn-solve-formula">Despejar</button>
+            <div id="formula-result" class="formula-result hidden"></div>
+          </div>
+        </details>
+
+        <button type="button" class="btn btn-primary" style="width:100%;margin-top:1.25rem" id="btn-calcular">
+          Calcular
+        </button>
+
+        <details class="ref-panel" style="margin-top:1rem">
+          <summary>Convención de signos</summary>
+          <div class="ref-body" id="ref-signos"></div>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Esquema de la viga</div>
+        <div class="canvas-wrap canvas-wrap-lg">
+          <canvas id="canvas-beam" width="720" height="300"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <section id="results-section" class="hidden">
+      <div class="card" style="margin-top:1.5rem">
+        <div class="card-title">Resultados</div>
+        <div id="diagram-shape-tags" class="shape-tags"></div>
+        <div class="results-summary" id="results-summary"></div>
+        <div class="result-explains" id="result-explains"></div>
+        <div class="grid-2" style="margin-top:1rem">
+          <div>
+            <p class="mini-label">Reacciones R_A, R_B y H_A (R_x)</p>
+            <div class="canvas-wrap">
+              <canvas id="canvas-reactions" width="480" height="200"></canvas>
+            </div>
+          </div>
+          <div id="wrap-section-diagram">
+            <p class="mini-label">Sección en x — cortante V(x) y momento M(x)</p>
+            <div class="canvas-wrap">
+              <canvas id="canvas-section" width="480" height="200"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:1.25rem">
+        <div class="card">
+          <div class="card-title">Diagrama de cortante V</div>
+          <div class="zoom-bar">
+            <label>Zoom <input type="range" id="zoom-V" min="1" max="2.5" step="0.1" value="1" /></label>
+          </div>
+          <div class="canvas-wrap canvas-wrap-zoom">
+            <canvas id="canvas-V" width="720" height="280"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Diagrama de momento M</div>
+          <div class="zoom-bar">
+            <label>Zoom <input type="range" id="zoom-M" min="1" max="2.5" step="0.1" value="1" /></label>
+          </div>
+          <div class="canvas-wrap canvas-wrap-zoom">
+            <canvas id="canvas-M" width="720" height="280"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <details class="card process-panel" style="margin-top:1.25rem" open>
+        <summary class="card-title" style="margin:0;cursor:pointer">Detalle del cálculo (paso a paso)</summary>
+        <div class="steps" id="steps-container"></div>
+      </details>
+    </section>
+
+    <footer class="app-foot">Base SI interna · cada campo convierte con su propia unidad.</footer>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

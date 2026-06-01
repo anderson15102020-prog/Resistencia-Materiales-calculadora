@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Diagnóstico: Método de Macaulay y Reacciones</title>
+  <style>
+    body { font-family: "Segoe UI", Arial; margin: 20px; background: #f5f5f5; }
+    .container { max-width: 900px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+    h1 { color: #333; border-bottom: 3px solid #0066cc; padding-bottom: 10px; }
+    h2 { color: #0066cc; margin-top: 30px; }
+    table { width: 100%; border-collapse: collapse; margin: 15px 0; }
+    th, td { padding: 10px; text-align: left; border-bottom: 1px solid #ddd; }
+    th { background: #e6f0ff; font-weight: bold; color: #0066cc; }
+    tr:hover { background: #f9f9f9; }
+    .correct { color: green; font-weight: bold; }
+    .error { color: red; font-weight: bold; }
+    .formula { background: #f0f0f0; padding: 10px; margin: 10px 0; border-left: 4px solid #0066cc; font-family: monospace; }
+    .case { background: #f9f9f9; padding: 15px; margin: 15px 0; border-left: 4px solid #0066cc; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>📐 Diagnóstico: Cálculo de Reacciones y V(x) mediante Macaulay</h1>
+  
+  <h2>1️⃣ Caso Simple: Carga Puntual</h2>
+  <div class="case">
+    <p><strong>Datos:</strong> L=10 ft, P=1000 lb @ a=3 ft, Apoyos en A(x=0) y B(x=10)</p>
+    <div class="formula">
+      b = L − a = 10 − 3 = 7 ft<br>
+      R_A = P·b/L = 1000·7/10 = 700 lb ↑<br>
+      R_B = P·a/L = 1000·3/10 = 300 lb ↑<br>
+      ✓ Verificación: 700 + 300 = 1000 (carga total) ✓
+    </div>
+    <table>
+      <tr><th>x (ft)</th><th>V(x) = R_A − P·⟨x−a⟩⁰</th><th>Esperado</th><th>Estado</th></tr>
+      <tr><td>1</td><td>700 − 0 = 700</td><td>700</td><td class="correct">✓</td></tr>
+      <tr><td>3 (en carga)</td><td>700 − 1000 = −300</td><td>−300</td><td class="correct">✓</td></tr>
+      <tr><td>5</td><td>700 − 1000 = −300</td><td>−300</td><td class="correct">✓</td></tr>
+      <tr><td>10</td><td>700 − 1000 = −300</td><td>−300</td><td class="correct">✓</td></tr>
+    </table>
+  </div>
+
+  <h2>2️⃣ Caso Mixto Reportado: El Problema</h2>
+  <div class="case">
+    <p><strong>Problema reportado:</strong></p>
+    <ul>
+      <li>Sistema mixto con carga puntual: V sale <span class="error">−1266.67</span> pero debería ser <span class="correct">333.34</span></li>
+      <li>En caso simple la misma P da resultado correcto</li>
+      <li>Reacciones calculadas: R_A=2190 lb, R_B=3610 lb (pero dice que debería ser R_A=−1610, R_B=3810)</li>
+    </ul>
+    
+    <h3>Análisis del Error:</h3>
+    <p>Si V incorrecto = −1266.67 ≈ −(3800/3) y V correcto = 333.34 ≈ 1000/3:</p>
+    <div class="formula">
+      Diferencia: −1266.67 − 333.34 = −1600 (múltiplo de potencias de carga)<br>
+      Causa probable: Una carga se está sumando dos veces<br>
+      O: Las reacciones tienen signo incorrecto en la superposición
+    </div>
+  </div>
+
+  <h2>3️⃣ Análisis de Reacciones Erróneas</h2>
+  <div class="case">
+    <p><strong>Si R_A = 2190 y R_B = 3610:</strong></p>
+    <div class="formula">
+      Total = 2190 + 3610 = 5800 lb<br>
+      Esto es ANORMALMENTE ALTO para un sistema simple.<br>
+      Sugerencia: Dos cargas están siendo sumadas incorrectamente.
+    </div>
+    
+    <h3>Hipótesis: Carga duplicada en solveMixed o solveTwoSupportsSuperposed</h3>
+    <p>En <code>solveMixed</code>, línea ~250:</p>
+    <div class="formula">
+      for (const load of loads) {<br>
+      &nbsp;&nbsp;const sub = solve*(...)&nbsp;&nbsp;// Resuelve esa carga sola<br>
+      &nbsp;&nbsp;RA += sub.RA&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;// Suma reacción<br>
+      }
+    </div>
+    <p>Si <code>loads</code> contiene la MISMA carga dos veces (error en collectMixedLoads), entonces RA y RB se duplicarían.</p>
+  </div>
+
+  <h2>4️⃣ Solución Propuesta</h2>
+  <div class="case">
+    <h3>Paso 1: Validar que las cargas NO se repitan</h3>
+    <p>En el navegador, abre la consola (F12 → Console) y ejecuta:</p>
+    <div class="formula">
+      console.log(state.lastLoads);&nbsp;&nbsp;// Muestra las cargas parseadas<br>
+      console.log(state.lastSolution);&nbsp;&nbsp;// Muestra reacciones calculadas
+    </div>
+
+    <h3>Paso 2: Validar reacciones manualmente</h3>
+    <p>Usa esta tabla de referencia para cada caso de carga:</p>
+    <table>
+      <tr>
+        <th>Tipo de Carga</th>
+        <th>Posición</th>
+        <th>R_A (fórmula)</th>
+        <th>R_B (fórmula)</th>
+      </tr>
+      <tr>
+        <td>P puntual</td>
+        <td>a</td>
+        <td>P(L−a)/L</td>
+        <td>P·a/L</td>
+      </tr>
+      <tr>
+        <td>q uniforme [0, L]</td>
+        <td>—</td>
+        <td>q·L/2</td>
+        <td>q·L/2</td>
+      </tr>
+      <tr>
+        <td>q parcial [a1, a2]</td>
+        <td>x̄ = (a1+a2)/2</td>
+        <td>W(L−x̄)/L</td>
+        <td>W·x̄/L<br>(W = q·(a2−a1))</td>
+      </tr>
+    </table>
+
+    <h3>Paso 3: Verificar V(x) y M(x) después de corrección</h3>
+    <p>Una vez que R_A y R_B sean correctos, V(x) se debe calcular como:</p>
+    <div class="formula">
+      V(x) = R_A − (suma de todas las cargas a la izquierda de x)<br>
+      M(x) = ∫V(x)dx (o usar método de tramos)
+    </div>
+  </div>
+
+  <h2>5️⃣ Datos del Ejercicio que Necesito</h2>
+  <div class="case">
+    <p>Para diagnosticar tu caso exacto, envíame:</p>
+    <ul>
+      <li>✍️ Longitud total L (en ft o m)</li>
+      <li>✍️ Posiciones de apoyos: x₁ (A) y x₂ (B)</li>
+      <li>✍️ Cada carga:
+        <ul>
+          <li>Tipo (P puntual, q uniforme, q parcial, triangular, par)</li>
+          <li>Magnitud y unidades</li>
+          <li>Posición (a, [a1, a2], etc.)</li>
+          <li>Dirección (↓ abajo o ↑ arriba)</li>
+        </ul>
+      </li>
+      <li>✍️ Reacciones ESPERADAS (R_A, R_B, M_A si aplica)</li>
+      <li>✍️ Cortante V esperado en algún x específico</li>
+    </ul>
+  </div>
+
+</div>
+</body>
+</html>
